@@ -35,11 +35,18 @@ app.initializers.add(
     // tap also reaches Bootstrap's dropdown toggle, which opens the dropdown
     // and leaves it open. The next time the drawer opens, that leftover
     // dropdown covers it as a 70%-high sheet with no page controls. When the
-    // drawer is open, go to the page only. Core bug in 2.0.2 and 2.x.
+    // drawer is open, go to the page only. Core bug in 2.0.2 and 2.x
+    // (flarum/framework#5754).
+    //
+    // Bootstrap listens on the document, and also on the button itself once
+    // a CloseWatcher has toggled it, so stop the tap for every other handler,
+    // not just its bubbling. Tapping the page that is already open changes no
+    // route, so close the drawer here too.
     override(HeaderDropdown.prototype, 'onclick', function (original, e, ...args) {
       if (app.drawer.isOpen()) {
         e?.preventDefault?.();
-        e?.stopPropagation?.();
+        e?.stopImmediatePropagation?.();
+        app.drawer.hide();
         this.goToRoute();
         return;
       }
