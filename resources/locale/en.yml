@@ -1,0 +1,21 @@
+ekumanov-menu-dot:
+  forum:
+    hidden_tags:
+      label: Hidden tags
+      title: New posts in hidden tags
+      count: "{count, plural, one {# discussion} other {# discussions}}"
+
+    settings:
+      hidden_tags_label: Show a dot for new posts in hidden tags
+      hidden_tags_help: Lights the dot on the menu button when tags that are hidden from All Discussions get new posts you haven't read. Only posts from now on count.
+
+  admin:
+    settings:
+      notification_mode_label: Notification dot
+      notification_mode_help: What lights the dot on the mobile menu button for notifications.
+      notification_mode_unread: While any notification is unread (recommended)
+      notification_mode_new: Only for notifications since the list was last opened (Flarum's default)
+      flags_label: Dot for flagged posts
+      flags_help: Lights the dot for moderators while flagged posts are waiting.
+      hidden_tags_label: Let members ask for a dot for hidden tags
+      hidden_tags_help: Adds a switch to each member's notification settings. Hidden tags are the ones hidden from All Discussions, by an admin or by the member through Follow Tags.
