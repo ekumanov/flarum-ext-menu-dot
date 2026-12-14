@@ -4,6 +4,7 @@ import Navigation from 'flarum/common/components/Navigation';
 import IndexSidebar from 'flarum/forum/components/IndexSidebar';
 import HeaderSecondary from 'flarum/forum/components/HeaderSecondary';
 import Notification from 'flarum/forum/components/Notification';
+import HeaderDropdown from 'flarum/forum/components/HeaderDropdown';
 import DiscussionPage from 'flarum/forum/components/DiscussionPage';
 import Switch from 'flarum/common/components/Switch';
 import classList from 'flarum/common/utils/classList';
@@ -29,6 +30,22 @@ app.initializers.add(
     });
 
     installRefresh();
+
+    // In the drawer, Notifications (and Flags) open their page, but the same
+    // tap also reaches Bootstrap's dropdown toggle, which opens the dropdown
+    // and leaves it open. The next time the drawer opens, that leftover
+    // dropdown covers it as a 70%-high sheet with no page controls. When the
+    // drawer is open, go to the page only. Core bug in 2.0.2 and 2.x.
+    override(HeaderDropdown.prototype, 'onclick', function (original, e, ...args) {
+      if (app.drawer.isOpen()) {
+        e?.preventDefault?.();
+        e?.stopPropagation?.();
+        this.goToRoute();
+        return;
+      }
+
+      return original(e, ...args);
+    });
 
     // Core groups notifications by (type, subject) in the list, and reading
     // one entry marks every row of its group read on the server, but the

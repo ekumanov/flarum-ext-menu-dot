@@ -14,6 +14,7 @@ Out of the box, Flarum lights that dot only for notifications that arrived **sin
 
   Hidden tags with unread posts also get a small dot in the sidebar. Each tag only counts posts from the moment it was switched on, so turning one on doesn't flag years of unopened discussions. Reading the posts, *Mark all as read*, marking the tag read, or ignoring a discussion clears it. Nothing is stored: it is worked out from read state, using the forum's own discussion visibility, so a member is never told about a discussion they can't see.
 - **Grouped notifications:** Flarum shows several notifications of one kind about one post (three likes, say) as a single entry, but reading it only takes 1 off the unread count; the real count is fetched again so the dot doesn't stay lit.
+- **Menu sheet fix:** tapping Notifications or Flags in the menu opens their page, as Flarum intends, but Flarum (2.0 and 2.1) also opens their dropdown and leaves it open, so the next time the menu opens a half-screen list without controls covers it. The tap now only opens the page.
 - **Catch-up on return:** when the tab comes back into view (iOS suspends background tabs and their realtime connection), the counts are fetched again, at most once a minute.
 
 ## Install
