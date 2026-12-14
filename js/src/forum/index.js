@@ -1,14 +1,14 @@
 import app from 'flarum/forum/app';
-import { extend } from 'flarum/common/extend';
+import { extend, override } from 'flarum/common/extend';
 import Navigation from 'flarum/common/components/Navigation';
 import IndexSidebar from 'flarum/forum/components/IndexSidebar';
 import HeaderSecondary from 'flarum/forum/components/HeaderSecondary';
+import Notification from 'flarum/forum/components/Notification';
 import DiscussionPage from 'flarum/forum/components/DiscussionPage';
 import Switch from 'flarum/common/components/Switch';
 import classList from 'flarum/common/utils/classList';
-import Stream from 'flarum/common/utils/Stream';
 
-import { hiddenTagIds, hiddenTagsOptedIn, menuHasDot } from './menuDot';
+import { chosenHiddenTags, hiddenTagIds, menuHasDot } from './menuDot';
 import { installRefresh, refresh } from './refresh';
 import HiddenTagsDropdown from './components/HiddenTagsDropdown';
 
@@ -29,6 +29,20 @@ app.initializers.add(
     });
 
     installRefresh();
+
+    // Core groups notifications by (type, subject) in the list, and reading
+    // one entry marks every row of its group read on the server, but the
+    // client only takes 1 off the unread count. Three likes on one post =
+    // count 3, read the entry, count 2: the dot would stay lit. Re-read the
+    // real count once the save has landed.
+    override(Notification.prototype, 'markAsRead', function (original, ...args) {
+      const wasUnread = !this.attrs.notification.isRead();
+      const result = original(...args);
+
+      if (wasUnread) setTimeout(() => refresh(true), 1000);
+
+      return result;
+    });
 
     // The entry that says what the dot is about. Next to notifications (20)
     // and flags (15); only there while something is unread.
@@ -78,34 +92,75 @@ app.initializers.add(
       }
     });
 
-    // The member's opt-in, under Settings → Notifications.
+    // The member's choice, under Settings → Notifications: one switch per
+    // hidden tag they can see.
     flarum.reg.onLoad('core', 'forum/components/SettingsPage', (module) => {
       const SettingsPage = module?.default ?? module;
 
-      extend(SettingsPage.prototype, 'notificationsItems', function (items) {
+      extend(SettingsPage.prototype, 'oninit', function () {
         if (!app.forum.attribute('menuDotHiddenTags') || !TagLinkButton) return;
 
-        this.menuDotLoading ??= Stream(false);
+        this.menuDotSaving = {};
+        this.menuDotTags = null;
+
+        // Hidden tags are often not in the store yet (no sidebar position),
+        // so ask for the full list the member can see.
+        app.store
+          .find('tags')
+          .then((tags) => {
+            this.menuDotTags = tags
+              .filter((tag) => tag.isHidden() || tag.attribute('subscription') === 'hide')
+              .sort((a, b) => a.name().localeCompare(b.name()));
+          })
+          .catch(() => {
+            this.menuDotTags = [];
+          })
+          .finally(() => m.redraw());
+      });
+
+      extend(SettingsPage.prototype, 'notificationsItems', function (items) {
+        if (!this.menuDotTags || !this.menuDotTags.length) return;
+
+        const chosen = chosenHiddenTags(this.user);
 
         items.add(
           'menuDotHiddenTags',
-          <Switch
-            state={hiddenTagsOptedIn(this.user)}
-            loading={this.menuDotLoading()}
-            onchange={(value) => {
-              this.menuDotLoading(true);
+          <fieldset className="MenuDot-Settings">
+            <legend>{app.translator.trans('ekumanov-menu-dot.forum.settings.hidden_tags_heading')}</legend>
+            <p className="helpText">{app.translator.trans('ekumanov-menu-dot.forum.settings.hidden_tags_help')}</p>
+            <ul>
+              {this.menuDotTags.map((tag) => {
+                const id = String(tag.id());
 
-              // `true` asks the server to stamp "now": only posts after this
-              // moment count, so years of unopened discussions stay quiet.
-              this.user.savePreferences({ menuDotHiddenTags: value ? true : null }).finally(() => {
-                this.menuDotLoading(false);
-                m.redraw();
-              });
-            }}
-          >
-            {app.translator.trans('ekumanov-menu-dot.forum.settings.hidden_tags_label')}
-            <div className="helpText">{app.translator.trans('ekumanov-menu-dot.forum.settings.hidden_tags_help')}</div>
-          </Switch>,
+                return (
+                  <li>
+                    <Switch
+                      state={id in chosen}
+                      loading={this.menuDotSaving[id]}
+                      onchange={(value) => {
+                        this.menuDotSaving[id] = true;
+
+                        // Copy: savePreferences merges into the stored object.
+                        const next = { ...chosenHiddenTags(this.user) };
+
+                        // `true` asks the server to stamp "now" for this tag.
+                        if (value) next[id] = true;
+                        else delete next[id];
+
+                        this.user.savePreferences({ menuDotHiddenTags: Object.keys(next).length ? next : null }).finally(() => {
+                          this.menuDotSaving[id] = false;
+                          m.redraw();
+                        });
+                      }}
+                    >
+                      <span className="MenuDot-Settings-swatch" style={{ background: tag.color() || undefined }} />
+                      {tag.name()}
+                    </Switch>
+                  </li>
+                );
+              })}
+            </ul>
+          </fieldset>,
           80
         );
       });

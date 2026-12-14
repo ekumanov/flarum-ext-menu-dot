@@ -22,8 +22,17 @@ export function flagsDot() {
   return !!app.forum.attribute('menuDotFlags') && (app.forum.attribute('flagCount') || 0) > 0;
 }
 
+/**
+ * The member's chosen hidden tags: { [tagId]: ISO time it was switched on }.
+ */
+export function chosenHiddenTags(user) {
+  const value = user?.preferences()?.menuDotHiddenTags;
+
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
 export function hiddenTagsOptedIn(user) {
-  return !!app.forum.attribute('menuDotHiddenTags') && !!user.preferences()?.menuDotHiddenTags;
+  return !!app.forum.attribute('menuDotHiddenTags') && Object.keys(chosenHiddenTags(user)).length > 0;
 }
 
 /**

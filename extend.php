@@ -33,9 +33,9 @@ return [
         ->serializeToForum('menuDotFlags', 'ekumanov-menu-dot.flags', 'boolval')
         ->serializeToForum('menuDotHiddenTags', 'ekumanov-menu-dot.hidden_tags', 'boolval'),
 
-    // The member's opt-in. Holds the moment it was switched on (ISO 8601), not
-    // a boolean: only posts after that moment count, so switching it on does
-    // not light the dot for years of old, never-opened discussions.
+    // The member's choice of hidden tags: tag id => the moment that tag was
+    // switched on (ISO 8601). Only posts after that moment count, so switching
+    // a tag on does not light the dot for its old, never-opened discussions.
     (new Extend\User())
         ->registerPreference('menuDotHiddenTags', [HiddenTagActivity::class, 'normalisePreference'], null),
 

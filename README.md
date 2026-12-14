@@ -8,11 +8,12 @@ Out of the box, Flarum lights that dot only for notifications that arrived **sin
 
 - **Notifications:** the dot stays on while any notification is **unread**. Admins can switch back to Flarum's behaviour.
 - **Flags:** for moderators, the dot stays on while flagged posts are waiting.
-- **Hidden tags (opt-in per member):** under *Settings → Notifications*, members can ask for the dot when tags hidden from All Discussions get posts they haven't read. "Hidden" covers tags the admin hid and, with FoF Follow Tags, tags the member hid. While there is something to read, a **Hidden tags** entry appears in the menu (in the header on desktop) with a count:
+- **Hidden tags (opt-in, per tag):** under *Settings → Notifications*, each member gets one switch per hidden tag they can see, and the dot lights when a tag they switched on gets posts they haven't read. "Hidden" covers tags the admin hid and, with FoF Follow Tags, tags the member hid. While there is something to read, a **Hidden tags** entry appears in the menu (in the header on desktop) with a count:
   - one tag: tapping it opens that tag;
   - several: tapping it lists them, one row per tag with its number of discussions.
 
-  Hidden tags with unread posts also get a small dot in the sidebar. Only posts after the moment the member switched it on count, so turning it on doesn't flag years of unopened discussions. Reading the posts, *Mark all as read*, marking the tag read, or ignoring a discussion clears it. Nothing is stored: it is worked out from read state, using the forum's own discussion visibility, so a member is never told about a discussion they can't see.
+  Hidden tags with unread posts also get a small dot in the sidebar. Each tag only counts posts from the moment it was switched on, so turning one on doesn't flag years of unopened discussions. Reading the posts, *Mark all as read*, marking the tag read, or ignoring a discussion clears it. Nothing is stored: it is worked out from read state, using the forum's own discussion visibility, so a member is never told about a discussion they can't see.
+- **Grouped notifications:** Flarum shows several notifications of one kind about one post (three likes, say) as a single entry, but reading it only takes 1 off the unread count; the real count is fetched again so the dot doesn't stay lit.
 - **Catch-up on return:** when the tab comes back into view (iOS suspends background tabs and their realtime connection), the counts are fetched again, at most once a minute.
 
 ## Install

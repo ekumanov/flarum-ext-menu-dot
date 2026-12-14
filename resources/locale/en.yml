@@ -6,8 +6,8 @@ ekumanov-menu-dot:
       count: "{count, plural, one {# discussion} other {# discussions}}"
 
     settings:
-      hidden_tags_label: Show a dot for new posts in hidden tags
-      hidden_tags_help: Lights the dot on the menu button when tags that are hidden from All Discussions get new posts you haven't read. Only posts from now on count.
+      hidden_tags_heading: Dot for new posts in hidden tags
+      hidden_tags_help: These tags don't appear in All Discussions. Switch one on to get the dot on the menu button when it has posts you haven't read. Only posts from the moment you switch it on count.
 
   admin:
     settings:
@@ -18,4 +18,4 @@ ekumanov-menu-dot:
       flags_label: Dot for flagged posts
       flags_help: Lights the dot for moderators while flagged posts are waiting.
       hidden_tags_label: Let members ask for a dot for hidden tags
-      hidden_tags_help: Adds a switch to each member's notification settings. Hidden tags are the ones hidden from All Discussions, by an admin or by the member through Follow Tags.
+      hidden_tags_help: Adds a switch per hidden tag to each member's notification settings. Hidden tags are the ones hidden from All Discussions, by an admin or by the member through Follow Tags.

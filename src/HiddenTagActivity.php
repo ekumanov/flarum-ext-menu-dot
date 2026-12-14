@@ -34,44 +34,67 @@ use Throwable;
  *  - they have not read up to its last post;
  *  - they have not set it to "ignore" (flarum/subscriptions).
  *
- * The answer is memoised per member for the request: the user resource is
- * serialised several times in some responses (the author of every post).
+ * The answer is memoised per loaded user object, i.e. per request: the user
+ * resource can be serialised more than once in a response.
  */
 class HiddenTagActivity
 {
-    /** @var array<int, array<int, array{id: int, name: string, slug: string, color: ?string, icon: ?string, count: int}>> */
-    protected array $memo = [];
+    /**
+     * Keyed by the User object, not its id: this service outlives a request
+     * (tests, queue workers), and each request loads its own actor, so a
+     * stale answer can never be served to a later request.
+     *
+     * @var \WeakMap<User, array>
+     */
+    protected \WeakMap $memo;
 
     public function __construct(
         protected ConnectionInterface $db,
         protected ExtensionManager $extensions,
         protected SettingsRepositoryInterface $settings
     ) {
+        $this->memo = new \WeakMap();
     }
 
     /**
-     * Preference transformer. `true` stamps "now" server-side, so the client
-     * clock never matters; an already stored timestamp is kept as it is,
-     * because core sends the whole preferences object back on every save.
+     * Preference transformer. The preference maps tag id => the moment the
+     * member switched that tag on (ISO 8601); only posts after it count, so
+     * switching a tag on never lights the dot for its old discussions.
+     *
+     * The client sends `true` for a tag it is switching on, and the server
+     * stamps "now", so the client clock never matters. Stored timestamps come
+     * back as they are, because core sends the whole preferences object back
+     * on every save.
+     *
+     * @return array<string, string>|null
      */
-    public static function normalisePreference(mixed $value): ?string
+    public static function normalisePreference(mixed $value): ?array
     {
-        if ($value === true) {
-            return Carbon::now()->utc()->toIso8601String();
+        if (! is_array($value)) {
+            return null;
         }
 
-        if (is_string($value) && $value !== '') {
-            try {
-                $time = Carbon::parse($value)->utc();
-            } catch (Throwable) {
-                return null;
+        $now = Carbon::now()->utc();
+        $clean = [];
+
+        foreach ($value as $tagId => $since) {
+            if (! is_numeric($tagId) || (int) $tagId <= 0) {
+                continue;
             }
 
-            // A baseline in the future would only hide real activity.
-            return $time->min(Carbon::now()->utc())->toIso8601String();
+            if ($since === true) {
+                $clean[(string) (int) $tagId] = $now->toIso8601String();
+            } elseif (is_string($since) && $since !== '') {
+                try {
+                    // A baseline in the future would only hide real activity.
+                    $clean[(string) (int) $tagId] = Carbon::parse($since)->utc()->min($now)->toIso8601String();
+                } catch (Throwable) {
+                    // Drop what cannot be read.
+                }
+            }
         }
 
-        return null;
+        return $clean ?: null;
     }
 
     public function enabledFor(User $user): bool
@@ -79,7 +102,7 @@ class HiddenTagActivity
         return ! $user->isGuest()
             && $this->extensions->isEnabled('flarum-tags')
             && (bool) $this->settings->get('ekumanov-menu-dot.hidden_tags')
-            && $this->baseline($user) !== null;
+            && $this->baselines($user) !== [];
     }
 
     /**
@@ -95,27 +118,36 @@ class HiddenTagActivity
             return [];
         }
 
-        return $this->memo[$user->id] ??= $this->query($user);
+        return $this->memo[$user] ??= $this->query($user);
     }
 
     public function forget(User $user): void
     {
-        unset($this->memo[$user->id]);
+        unset($this->memo[$user]);
     }
 
-    protected function baseline(User $user): ?Carbon
+    /**
+     * @return array<int, Carbon> tag id => only posts after this count
+     */
+    protected function baselines(User $user): array
     {
         $value = $user->getPreference('menuDotHiddenTags');
 
-        if (! is_string($value) || $value === '') {
-            return null;
+        if (! is_array($value)) {
+            return [];
         }
 
-        try {
-            return Carbon::parse($value);
-        } catch (Throwable) {
-            return null;
+        $baselines = [];
+
+        foreach ($value as $tagId => $since) {
+            try {
+                $baselines[(int) $tagId] = Carbon::parse($since);
+            } catch (Throwable) {
+                // Ignore what cannot be read.
+            }
         }
+
+        return $baselines;
     }
 
     /**
@@ -139,27 +171,31 @@ class HiddenTagActivity
 
     protected function query(User $user): array
     {
-        $hidden = $this->hiddenTagIds($user);
+        // Tags the member chose that are (still) hidden: a tag the admin later
+        // shows on All Discussions simply drops out.
+        $baselines = array_intersect_key($this->baselines($user), array_flip($this->hiddenTagIds($user)));
 
-        if (! $hidden) {
+        if (! $baselines) {
             return [];
         }
 
-        $since = $this->baseline($user);
-
-        if ($user->marked_all_as_read_at && $user->marked_all_as_read_at->gt($since)) {
-            $since = $user->marked_all_as_read_at;
+        // "Mark all as read" moves every tag's baseline forward.
+        if ($markedAll = $user->marked_all_as_read_at) {
+            $baselines = array_map(fn (Carbon $since) => $since->max($markedAll), $baselines);
         }
 
+        $tagIds = array_keys($baselines);
+        $earliest = min($baselines);
+
         // The visibility scope runs on this query exactly once; everything else
-        // is plain correlated subqueries, so no join can make a scope's
-        // unqualified column ambiguous.
+        // is plain subqueries, so no join can make a scope's unqualified column
+        // ambiguous.
         $discussions = Discussion::whereVisibleTo($user)
             ->whereIn('discussions.id', fn (Builder $q) => $q
                 ->select('discussion_id')
                 ->from('discussion_tag')
-                ->whereIn('tag_id', $hidden))
-            ->where('discussions.last_posted_at', '>', $since)
+                ->whereIn('tag_id', $tagIds))
+            ->where('discussions.last_posted_at', '>', $earliest)
             // Read to the end (or ignored): not new.
             ->whereNotExists(function (Builder $q) use ($user) {
                 $q->selectRaw('1')
@@ -174,32 +210,31 @@ class HiddenTagActivity
                         }
                     });
             })
-            // Every hidden tag the discussion is in was marked as read after
-            // its last post: not new. (A discussion in two hidden tags where
-            // only one was marked read still counts, under both tags: an edge
-            // case not worth a second correlated query.)
-            ->whereExists(function (Builder $q) use ($user, $hidden) {
-                $q->selectRaw('1')
-                    ->from('discussion_tag as md_dt')
-                    ->whereColumn('md_dt.discussion_id', 'discussions.id')
-                    ->whereIn('md_dt.tag_id', $hidden)
-                    ->whereNotExists(fn (Builder $q) => $q
-                        ->selectRaw('1')
-                        ->from('tag_user as md_tu')
-                        ->whereColumn('md_tu.tag_id', 'md_dt.tag_id')
-                        ->where('md_tu.user_id', $user->id)
-                        ->whereColumn('md_tu.marked_as_read_at', '>=', 'discussions.last_posted_at'));
-            })
             ->select('discussions.id');
 
-        return $this->db->table('discussion_tag')
-            ->join('tags', 'tags.id', '=', 'discussion_tag.tag_id')
-            ->whereIn('discussion_tag.tag_id', $hidden)
-            ->whereIn('discussion_tag.discussion_id', $discussions->toBase())
-            ->groupBy('tags.id', 'tags.name', 'tags.slug', 'tags.color', 'tags.icon')
-            ->orderBy('tags.name')
-            ->selectRaw('count(distinct '.$this->db->getTablePrefix().'discussion_tag.discussion_id) as aggregate_count')
-            ->addSelect('tags.id', 'tags.name', 'tags.slug', 'tags.color', 'tags.icon')
+        // Then per tag: newer than that tag's own baseline, and not older than
+        // the moment the member marked that tag as read.
+        return $this->db->table('discussion_tag as md_dt')
+            ->join('discussions as md_d', 'md_d.id', '=', 'md_dt.discussion_id')
+            ->join('tags as md_t', 'md_t.id', '=', 'md_dt.tag_id')
+            ->whereIn('md_dt.discussion_id', $discussions->toBase())
+            ->where(function (Builder $q) use ($baselines) {
+                foreach ($baselines as $tagId => $since) {
+                    $q->orWhere(fn (Builder $q) => $q
+                        ->where('md_dt.tag_id', $tagId)
+                        ->where('md_d.last_posted_at', '>', $since));
+                }
+            })
+            ->whereNotExists(fn (Builder $q) => $q
+                ->selectRaw('1')
+                ->from('tag_user as md_tu')
+                ->whereColumn('md_tu.tag_id', 'md_dt.tag_id')
+                ->where('md_tu.user_id', $user->id)
+                ->whereColumn('md_tu.marked_as_read_at', '>=', 'md_d.last_posted_at'))
+            ->groupBy('md_t.id', 'md_t.name', 'md_t.slug', 'md_t.color', 'md_t.icon')
+            ->orderBy('md_t.name')
+            ->selectRaw('count(*) as aggregate_count')
+            ->addSelect('md_t.id', 'md_t.name', 'md_t.slug', 'md_t.color', 'md_t.icon')
             ->get()
             ->map(fn ($row) => [
                 'id' => (int) $row->id,
