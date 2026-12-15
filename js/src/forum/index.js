@@ -3,7 +3,7 @@ import { extend, override } from 'flarum/common/extend';
 import Navigation from 'flarum/common/components/Navigation';
 import IndexSidebar from 'flarum/forum/components/IndexSidebar';
 import HeaderSecondary from 'flarum/forum/components/HeaderSecondary';
-import Notification from 'flarum/forum/components/Notification';
+import NotificationModel from 'flarum/common/models/Notification';
 import HeaderDropdown from 'flarum/forum/components/HeaderDropdown';
 import DiscussionPage from 'flarum/forum/components/DiscussionPage';
 import Switch from 'flarum/common/components/Switch';
@@ -58,12 +58,18 @@ app.initializers.add(
     // one entry marks every row of its group read on the server, but the
     // client only takes 1 off the unread count. Three likes on one post =
     // count 3, read the entry, count 2: the dot would stay lit. Re-read the
-    // real count once the save has landed.
-    override(Notification.prototype, 'markAsRead', function (original, ...args) {
-      const wasUnread = !this.attrs.notification.isRead();
-      const result = original(...args);
+    // real count once the save has landed. Hooked on the model's save, not
+    // the component's markAsRead, which drops the save's promise: a fixed
+    // delay could ask before the server had the read.
+    override(NotificationModel.prototype, 'save', function (original, data, ...args) {
+      const result = original(data, ...args);
 
-      if (wasUnread) setTimeout(() => refresh(true), 1000);
+      if (data && data.isRead === true && result && typeof result.then === 'function') {
+        result.then(
+          () => refresh(true),
+          () => {}
+        );
+      }
 
       return result;
     });

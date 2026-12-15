@@ -5,6 +5,7 @@ const MIN_INTERVAL = 60 * 1000;
 
 let lastRefresh = Date.now();
 let inFlight = false;
+let forcedWhileInFlight = false;
 
 /**
  * Re-read the counts behind the dot.
@@ -18,7 +19,16 @@ let inFlight = false;
 export function refresh(force = false) {
   const user = app.session.user;
 
-  if (!user || inFlight) return;
+  if (!user) return;
+
+  // A forced refresh follows a write (a notification read, a discussion read).
+  // The request already running may have been answered before that write
+  // landed, and its answer would put the dot back: ask once more after it.
+  if (inFlight) {
+    if (force) forcedWhileInFlight = true;
+    return;
+  }
+
   if (!force && Date.now() - lastRefresh < MIN_INTERVAL) return;
 
   lastRefresh = Date.now();
@@ -38,6 +48,11 @@ export function refresh(force = false) {
     .then(() => m.redraw())
     .finally(() => {
       inFlight = false;
+
+      if (forcedWhileInFlight) {
+        forcedWhileInFlight = false;
+        refresh(true);
+      }
     });
 }
 
