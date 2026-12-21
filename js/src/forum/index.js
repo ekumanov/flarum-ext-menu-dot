@@ -5,11 +5,11 @@ import IndexSidebar from 'flarum/forum/components/IndexSidebar';
 import HeaderSecondary from 'flarum/forum/components/HeaderSecondary';
 import NotificationModel from 'flarum/common/models/Notification';
 import HeaderDropdown from 'flarum/forum/components/HeaderDropdown';
-import DiscussionPage from 'flarum/forum/components/DiscussionPage';
+import DiscussionModel from 'flarum/common/models/Discussion';
 import Switch from 'flarum/common/components/Switch';
 import classList from 'flarum/common/utils/classList';
 
-import { chosenHiddenTags, hiddenTagIds, menuHasDot } from './menuDot';
+import { chosenHiddenTags, hiddenTagIds, hiddenTagsOptedIn, menuHasDot } from './menuDot';
 import { installRefresh, refresh } from './refresh';
 import HiddenTagsDropdown from './components/HiddenTagsDropdown';
 
@@ -114,16 +114,36 @@ app.initializers.add(
       });
     }
 
-    // Reading a discussion in a hidden tag can clear the dot: ask again on
-    // the way out, rather than waiting for the next page load.
-    extend(DiscussionPage.prototype, 'onremove', function () {
-      const ids = hiddenTagIds(app.session.user);
-      const tags = this.discussion?.tags?.() || [];
+    // Reading a discussion in a hidden tag to its end can clear the dot. Ask
+    // again as soon as that read has been saved, while the member is still on
+    // the discussion: waiting until they leave it kept the dot (and the
+    // "Hidden tags" entry) lit the whole time they were reading. Hooked on the
+    // model's save, so it also covers marking a discussion read from the list.
+    // Only the save that reaches the last post matters; scrolling through the
+    // middle saves on every new post and changes nothing. Ignoring (or
+    // un-ignoring) a discussion changes the count too.
+    override(DiscussionModel.prototype, 'save', function (original, data, ...args) {
+      const result = original(data, ...args);
+      const read = data && data.lastReadPostNumber;
+      const readToEnd = !!read && read >= (this.lastPostNumber() || 0);
+      const subscription = !!data && 'subscription' in data;
 
-      if (ids.length && tags.some((tag) => tag && ids.includes(String(tag.id())))) {
-        // Core saves the read position on a short debounce; let it land first.
-        setTimeout(() => refresh(true), 1500);
+      if ((readToEnd || subscription) && result && typeof result.then === 'function') {
+        // The tags the member opted into, not just those lit right now:
+        // un-ignoring can light a tag that has no activity yet.
+        const user = app.session.user;
+        const ids = hiddenTagsOptedIn(user) ? Object.keys(chosenHiddenTags(user)) : [];
+        const tags = this.tags?.() || [];
+
+        if (ids.length && tags.some((tag) => tag && ids.includes(String(tag.id())))) {
+          result.then(
+            () => refresh(true),
+            () => {}
+          );
+        }
       }
+
+      return result;
     });
 
     // The member's choice, under Settings → Notifications: one switch per
