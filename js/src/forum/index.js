@@ -34,25 +34,29 @@ app.initializers.add(
     // In the drawer, Notifications (and Flags) open their page, but the same
     // tap also reaches Bootstrap's dropdown toggle, which opens the dropdown
     // and leaves it open. The next time the drawer opens, that leftover
-    // dropdown covers it as a 70%-high sheet with no page controls. When the
-    // drawer is open, go to the page only. Core bug in 2.0.2 and 2.x
-    // (flarum/framework#5754).
+    // dropdown covers it as a 70%-high sheet with no page controls. Core bug
+    // in 2.0, fixed in 2.1.0 (flarum/framework#5754, #5773), whose
+    // HeaderDropdown has `inDrawer()` and handles it better than this (a
+    // second tap while the drawer slides away, keyboard presses). So patch
+    // only a core without it; on 2.1 core's own handler runs untouched.
     //
     // Bootstrap listens on the document, and also on the button itself once
     // a CloseWatcher has toggled it, so stop the tap for every other handler,
     // not just its bubbling. Tapping the page that is already open changes no
     // route, so close the drawer here too.
-    override(HeaderDropdown.prototype, 'onclick', function (original, e, ...args) {
-      if (app.drawer.isOpen()) {
-        e?.preventDefault?.();
-        e?.stopImmediatePropagation?.();
-        app.drawer.hide();
-        this.goToRoute();
-        return;
-      }
+    if (typeof HeaderDropdown.prototype.inDrawer !== 'function') {
+      override(HeaderDropdown.prototype, 'onclick', function (original, e, ...args) {
+        if (app.drawer.isOpen()) {
+          e?.preventDefault?.();
+          e?.stopImmediatePropagation?.();
+          app.drawer.hide();
+          this.goToRoute();
+          return;
+        }
 
-      return original(e, ...args);
-    });
+        return original(e, ...args);
+      });
+    }
 
     // Core groups notifications by (type, subject) in the list, and reading
     // one entry marks every row of its group read on the server, but the
