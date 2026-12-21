@@ -8,6 +8,7 @@ Out of the box, Flarum lights that dot only for notifications that arrived **sin
 
 - **Notifications:** the dot stays on while any notification is **unread**. Admins can switch back to Flarum's behaviour.
 - **Flags:** for moderators, the dot stays on while flagged posts are waiting.
+- **Private messages (Flarum 2.1+ with Messages):** the dot stays on while a conversation has unread messages. Messages shows the count on its envelope in the header, which on a phone is inside the menu, and its bell notification is off by default.
 - **Hidden tags (opt-in, per tag):** under *Settings → Notifications*, each member gets one switch per hidden tag they can see, and the dot lights when a tag they switched on gets posts they haven't read. "Hidden" covers tags the admin hid and, with FoF Follow Tags, tags the member hid. While there is something to read, a **Hidden tags** entry appears in the menu (in the header on desktop) with a count:
   - one tag: tapping it opens that tag;
   - several: tapping it lists them, one row per tag with its number of discussions.

@@ -13,7 +13,7 @@ let forcedWhileInFlight = false;
  * The counts only come with the page and through realtime, and iOS suspends
  * the websocket of a background tab: anything that happened meanwhile is never
  * replayed. So when the tab comes back into view, ask again: at most once a
- * minute, one request for the user (notifications, hidden tags) and, for
+ * minute, one request for the user (notifications, messages, hidden tags) and, for
  * moderators, one for the forum (open flags).
  */
 export function refresh(force = false) {

@@ -1,8 +1,8 @@
 import app from 'flarum/forum/app';
 
 /**
- * The three things that can light the dot on the mobile menu button. Kept in
- * one place so the button, the tag markers and the refresh logic agree.
+ * The things that can light the dot on the mobile menu button. Kept in one
+ * place so the button, the tag markers and the refresh logic agree.
  */
 
 export function notificationDot(user) {
@@ -15,6 +15,17 @@ export function notificationDot(user) {
   // is ORed in because realtime bumps both, and a stale unread count of 0 from
   // before the socket woke up should not hide a fresh arrival.
   return !!(user.unreadNotificationCount() || user.newNotificationCount());
+}
+
+/**
+ * Unread private conversations (core flarum/messages, Flarum 2.1+). Messages
+ * counts them on the envelope in the header, which on a phone sits inside the
+ * menu, and its bell notification is off by default, so without this a new
+ * message shows nothing until the menu is opened. The attribute only exists
+ * when Messages is enabled.
+ */
+export function messagesDot(user) {
+  return (Number(user.attribute('unreadDialogCount')) || 0) > 0;
 }
 
 export function flagsDot() {
@@ -53,5 +64,5 @@ export function menuHasDot() {
 
   if (!user) return false;
 
-  return notificationDot(user) || flagsDot() || hiddenTagIds(user).length > 0;
+  return notificationDot(user) || messagesDot(user) || flagsDot() || hiddenTagIds(user).length > 0;
 }
