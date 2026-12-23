@@ -6,6 +6,7 @@ import HeaderSecondary from 'flarum/forum/components/HeaderSecondary';
 import NotificationModel from 'flarum/common/models/Notification';
 import HeaderDropdown from 'flarum/forum/components/HeaderDropdown';
 import DiscussionModel from 'flarum/common/models/Discussion';
+import DiscussionListState from 'flarum/forum/states/DiscussionListState';
 import Switch from 'flarum/common/components/Switch';
 import classList from 'flarum/common/utils/classList';
 
@@ -145,6 +146,27 @@ app.initializers.add(
 
       return result;
     });
+
+    // Marking a filtered list read (a tag's page, say) goes through one bulk
+    // request and changes the discussions directly, so the hook above never
+    // sees it. Marking everything read needs nothing here: core reads the user
+    // again itself. Older cores have neither method and save the user instead.
+    if (typeof DiscussionListState.prototype.marksEverythingAsRead === 'function') {
+      override(DiscussionListState.prototype, 'markAllAsRead', function (original, ...args) {
+        // Reading can only put a tag out, so with none lit there is nothing to ask.
+        const recount = !this.marksEverythingAsRead() && hiddenTagIds(app.session.user).length > 0;
+        const result = original(...args);
+
+        if (recount && result && typeof result.then === 'function') {
+          result.then(
+            () => refresh(true),
+            () => {}
+          );
+        }
+
+        return result;
+      });
+    }
 
     // The member's choice, under Settings → Notifications: one switch per
     // hidden tag they can see.
